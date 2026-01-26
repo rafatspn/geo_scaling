@@ -116,25 +116,79 @@ def extract_known_weight_matrices_from_block(block) -> Dict[str, np.ndarray]:
     mats: Dict[str, np.ndarray] = {}
 
     # Attention
-    attn = getattr(block, "attention", None)
-    if attn is not None:
-        qkv = getattr(attn, "query_key_value", None)
-        if qkv is not None and hasattr(qkv, "weight"):
-            mats["attn_qkv"] = _to_np(qkv.weight)
+    if hasattr(block, "attention"):
+        attn = getattr(block, "attention", None)
+        if attn is not None:
+            qkv = getattr(attn, "query_key_value", None)
+            if qkv is not None and hasattr(qkv, "weight"):
+                mats["attn_qkv"] = _to_np(qkv.weight)
 
-        dense = getattr(attn, "dense", None)
-        if dense is not None and hasattr(dense, "weight"):
-            mats["attn_o"] = _to_np(dense.weight)
+            dense = getattr(attn, "dense", None)
+            if dense is not None and hasattr(dense, "weight"):
+                mats["attn_o"] = _to_np(dense.weight)
 
-    # MLP
-    mlp = getattr(block, "mlp", None)
-    if mlp is not None:
-        w1 = getattr(mlp, "dense_h_to_4h", None)
-        if w1 is not None and hasattr(w1, "weight"):
-            mats["mlp_w1"] = _to_np(w1.weight)
+        # MLP
+        mlp = getattr(block, "mlp", None)
+        if mlp is not None:
+            w1 = getattr(mlp, "dense_h_to_4h", None)
+            if w1 is not None and hasattr(w1, "weight"):
+                mats["mlp_w1"] = _to_np(w1.weight)
 
-        w2 = getattr(mlp, "dense_4h_to_h", None)
-        if w2 is not None and hasattr(w2, "weight"):
-            mats["mlp_w2"] = _to_np(w2.weight)
+            w2 = getattr(mlp, "dense_4h_to_h", None)
+            if w2 is not None and hasattr(w2, "weight"):
+                mats["mlp_w2"] = _to_np(w2.weight)
+
+    if hasattr(block, "self_attn"):
+        attn = getattr(block, "self_attn", None) or getattr(block, "attention", None)
+        if attn is not None:
+            q = getattr(attn, "q_proj", None)
+            k = getattr(attn, "k_proj", None)
+            v = getattr(attn, "v_proj", None)
+            o = getattr(attn, "o_proj", None) or getattr(attn, "out_proj", None)
+
+            has_qkv = (
+                q is not None and k is not None and v is not None
+                and hasattr(q, "weight") and hasattr(k, "weight") and hasattr(v, "weight")
+            )
+
+            if has_qkv:
+                # Works even for GQA (k/v can have smaller out_features than q).
+                mats["attn_qkv"] = _to_np(torch.cat([q.weight, k.weight, v.weight], dim=0))
+            else:
+                if q is not None and hasattr(q, "weight"):
+                    mats["attn_q"] = _to_np(q.weight)
+                if k is not None and hasattr(k, "weight"):
+                    mats["attn_k"] = _to_np(k.weight)
+                if v is not None and hasattr(v, "weight"):
+                    mats["attn_v"] = _to_np(v.weight)
+
+            if o is not None and hasattr(o, "weight"):
+                mats["attn_o"] = _to_np(o.weight)
+
+        # -------------------------
+        # MLP (LLaMA SwiGLU: gate/up/down)
+        # -------------------------
+        mlp = getattr(block, "mlp", None) or getattr(block, "feed_forward", None)
+        if mlp is not None:
+            gate = getattr(mlp, "gate_proj", None) or getattr(mlp, "w1", None)
+            up   = getattr(mlp, "up_proj", None)   or getattr(mlp, "w3", None)
+            down = getattr(mlp, "down_proj", None) or getattr(mlp, "w2", None)
+
+            has_gate_up = (
+                gate is not None and up is not None
+                and hasattr(gate, "weight") and hasattr(up, "weight")
+            )
+
+            if has_gate_up:
+                # "w1" analog for SwiGLU = gate + up projections
+                mats["mlp_w1"] = _to_np(torch.cat([gate.weight, up.weight], dim=0))
+            else:
+                if gate is not None and hasattr(gate, "weight"):
+                    mats["mlp_gate"] = _to_np(gate.weight)
+                if up is not None and hasattr(up, "weight"):
+                    mats["mlp_up"] = _to_np(up.weight)
+
+            if down is not None and hasattr(down, "weight"):
+                mats["mlp_w2"] = _to_np(down.weight)
 
     return mats
