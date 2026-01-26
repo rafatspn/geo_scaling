@@ -1,0 +1,10 @@
+{
+  "created_at": "20260118_213044",
+  "hf_dataset": "allenai/c4",
+  "hf_split": "validation",
+  "hf_subset": "en",
+  "hf_text_field": "text",
+  "manifest_path": "/lustre/hdd/LAS/jannesar-lab/araf/geo_scaling/_exp1_cache/manifests/c4_3388b1eba7d80a5a.jsonl",
+  "num_text_docs": 100000,
+  "seq_len": 2048
+}

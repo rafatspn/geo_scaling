@@ -1,2 +1,4 @@
 _exp1_cache
 env
+*.out
+*.pyc
