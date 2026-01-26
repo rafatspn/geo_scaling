@@ -4,13 +4,12 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
+import torch
 
 from scripts.exp_1.utils import safe_int
 
 
 # Step 1: model ids
-
-
 def build_pythia_model_ids(sizes: List[str], steps: List[int], deduped: bool) -> List[str]:
     #Step - 1 Pythia
     out = []
@@ -109,33 +108,33 @@ def get_block_modules(model) -> List:
     raise AttributeError("Could not find block modules for weight extraction.")
 
 
+def _to_np(W: torch.Tensor) -> np.ndarray:
+    return W.detach().to("cpu").float().numpy()
+
+
 def extract_known_weight_matrices_from_block(block) -> Dict[str, np.ndarray]:
     mats: Dict[str, np.ndarray] = {}
 
-    # GPTNeoX / Pythia
-    if hasattr(block, "attention"):
-        attn = block.attention
-        if hasattr(attn, "query_key_value") and hasattr(attn.query_key_value, "weight"):
-            mats["attn_qkv"] = attn.query_key_value.weight.detach().float().cpu().numpy()
-        if hasattr(attn, "dense") and hasattr(attn.dense, "weight"):
-            mats["attn_o"] = attn.dense.weight.detach().float().cpu().numpy()
-    if hasattr(block, "mlp"):
-        mlp = block.mlp
-        if hasattr(mlp, "dense_h_to_4h") and hasattr(mlp.dense_h_to_4h, "weight"):
-            mats["mlp_up"] = mlp.dense_h_to_4h.weight.detach().float().cpu().numpy()
-        if hasattr(mlp, "dense_4h_to_h") and hasattr(mlp.dense_4h_to_h, "weight"):
-            mats["mlp_down"] = mlp.dense_4h_to_h.weight.detach().float().cpu().numpy()
+    # Attention
+    attn = getattr(block, "attention", None)
+    if attn is not None:
+        qkv = getattr(attn, "query_key_value", None)
+        if qkv is not None and hasattr(qkv, "weight"):
+            mats["attn_qkv"] = _to_np(qkv.weight)
 
-    # LLaMA
-    if hasattr(block, "self_attn"):
-        sa = block.self_attn
-        for name in ["q_proj", "k_proj", "v_proj", "o_proj"]:
-            if hasattr(sa, name) and hasattr(getattr(sa, name), "weight"):
-                mats[f"attn_{name}"] = getattr(sa, name).weight.detach().float().cpu().numpy()
-    if hasattr(block, "mlp"):
-        mlp = block.mlp
-        for name in ["gate_proj", "up_proj", "down_proj"]:
-            if hasattr(mlp, name) and hasattr(getattr(mlp, name), "weight"):
-                mats[f"mlp_{name}"] = getattr(mlp, name).weight.detach().float().cpu().numpy()
+        dense = getattr(attn, "dense", None)
+        if dense is not None and hasattr(dense, "weight"):
+            mats["attn_o"] = _to_np(dense.weight)
+
+    # MLP
+    mlp = getattr(block, "mlp", None)
+    if mlp is not None:
+        w1 = getattr(mlp, "dense_h_to_4h", None)
+        if w1 is not None and hasattr(w1, "weight"):
+            mats["mlp_w1"] = _to_np(w1.weight)
+
+        w2 = getattr(mlp, "dense_4h_to_h", None)
+        if w2 is not None and hasattr(w2, "weight"):
+            mats["mlp_w2"] = _to_np(w2.weight)
 
     return mats

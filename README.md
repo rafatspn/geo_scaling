@@ -8,6 +8,8 @@
         - MODEL_ID="EleutherAI/pythia-70m-deduped"
         - MODEL_ID="EleutherAI/pythia-410m-deduped"
         - MODEL_ID="EleutherAI/pythia-1.4b-deduped"       
+        - MODEL_ID="EleutherAI/pythia-2.8b-deduped"       
+        - MODEL_ID="EleutherAI/pythia-6.9b-deduped"             
     * Checkpoints
         - REVISION="step0"
         - REVISION="step128"
