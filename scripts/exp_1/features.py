@@ -10,7 +10,7 @@ from tqdm import tqdm
 
 from scripts.exp_1.geometry.attn_features import attention_feature_vector
 from scripts.exp_1.geometry.rep_features import rep_feature_vector
-from scripts.exp_1.geometry.weight_features import weight_feature_vector
+from scripts.exp_1.geometry.weight_features import weight_feature_vector, weight_feature_vector_v2
 from scripts.exp_1.model_utils import (
     LayerBuckets,
     choose_layer_buckets,
@@ -61,16 +61,31 @@ def compute_object_features(
     print(buckets)
 
     blocks = get_block_modules(model)
+
     weight_feats = {}
+
     for bucket_name, layer_idxs in [("early", buckets.early), ("mid", buckets.mid), ("late", buckets.late)]:
         mats = {}
         for li in layer_idxs:
             mats_li = extract_known_weight_matrices_from_block(blocks[li])
+
+            # NEW: standard name format "layer{li}.{kind}"
             for k, v in mats_li.items():
-                mats[f"l{li}_{k}"] = v
-        wf = weight_feature_vector(mats, seed_base=seed_base + 10_000)
+                mats[f"layer{li}.{k}"] = v
+
+        # Mmore weight features
+        wf = weight_feature_vector_v2(
+            mats,
+            seed_base=seed_base + 10_000,
+            spec_iters=20,
+            erank_rank=64,
+            dist_sample=200_000,
+        )
+
+        # bucket prefixing
         for k, v in wf.items():
             weight_feats[f"{bucket_name}_{k}"] = float(v)
+
 
     print(weight_feats)
     rep_accum: Dict[str, List[float]] = {}
